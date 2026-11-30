@@ -28,33 +28,20 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            BillRes[] bills = [];
-            string? backendMessage = null;
-            try
-            {
-                HttpResponseMessage response = await Program.GetAuthorizedAsync(_billApi, ctx.User.Id);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                BillListRes res = JsonConvert.DeserializeObject<BillListRes>(responseBody)
-                    ?? throw new Exception("The server returned an empty response. Please try again.");
-                backendMessage = res.Message;
-                bills = res.Bills;
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+            // errors are turned into the red embed by Program.OnSlashCommandErrored
+            HttpResponseMessage response = await Program.GetAuthorizedAsync(_billApi, ctx.User.Id);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            BillListRes res = Program.DeserializeOrThrow<BillListRes>(responseBody);
 
             // a message from the backend is always shown, whatever the list holds
-            if (!string.IsNullOrEmpty(backendMessage))
+            if (!string.IsNullOrEmpty(res.Message))
             {
-                await Program.SendErrorAsync(ctx, backendMessage);
+                await Program.SendErrorAsync(ctx, res.Message);
                 return;
             }
 
             responseBody = string.Empty;
-            foreach (var bill in bills)
+            foreach (var bill in res.Bills)
             {
                 string balanceOperator = bill.Total == 0 ? "" : (bill.Type == (int)BillType.ADDITION ? " + " : " - ");
                 responseBody += $"## Bill #{bill.ID}\n" +
@@ -87,27 +74,18 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            BillRes createdBill = new BillRes();
-            try
+            var payload = new
             {
-                var payload = new
-                {
-                    Description = description,
-                    DateCreated = DateTime.ParseExact(dateCreated, "dd-MM-yyyy", CultureInfo.InvariantCulture),
-                    WalletUsedID = walletID,
-                    Owner = ctx.User.Username
-                };
-                StringContent content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
-                HttpResponseMessage response = await Program.PostAuthorizedAsync(_billApi + "/create", ctx.User.Id, content);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                createdBill = JsonConvert.DeserializeObject<BillRes>(responseBody);
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+                Description = description,
+                DateCreated = Program.ParseDateOrThrow(dateCreated),
+                WalletUsedID = walletID,
+                Owner = ctx.User.Username
+            };
+            StringContent content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await Program.PostAuthorizedAsync(_billApi + "/create", ctx.User.Id, content);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            BillRes createdBill = Program.DeserializeOrThrow<BillRes>(responseBody);
+
             responseBody = $"## Bill #{createdBill.ID}" +
                 $"\n**Description**: {createdBill.Description}\n" +
                 $"**Date**: {createdBill.Date}\n" +
@@ -133,26 +111,17 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            AddNewBillItemRes res = new AddNewBillItemRes();
-            try
+            var payload = new
             {
-                var payload = new
-                {
-                    Name = itemName,
-                    Quantity = itemQuantity,
-                    TotalPrice = itemTotalValue
-                };
-                StringContent content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
-                HttpResponseMessage response = await Program.PutAuthorizedAsync(string.Format(_billGetApi, billID) + "/add-items", ctx.User.Id, content);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                res = JsonConvert.DeserializeObject<AddNewBillItemRes>(responseBody);
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+                Name = itemName,
+                Quantity = itemQuantity,
+                TotalPrice = itemTotalValue
+            };
+            StringContent content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await Program.PutAuthorizedAsync(string.Format(_billGetApi, billID) + "/add-items", ctx.User.Id, content);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            AddNewBillItemRes res = Program.DeserializeOrThrow<AddNewBillItemRes>(responseBody);
+
             responseBody = $"Added \"{res.Item.Name}\" (x{res.Item.Quantity})\n" +
                 $"***Balance***: {res.ExpectedBalance}\n" +
                 "--------------------------";
@@ -178,19 +147,10 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            BillDetailsRes res = new BillDetailsRes();
-            try
-            {
-                HttpResponseMessage response = await Program.GetAuthorizedAsync(string.Format(_billGetApi, billID), ctx.User.Id);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                res = JsonConvert.DeserializeObject<BillDetailsRes>(responseBody);
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+            HttpResponseMessage response = await Program.GetAuthorizedAsync(string.Format(_billGetApi, billID), ctx.User.Id);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            BillDetailsRes res = Program.DeserializeOrThrow<BillDetailsRes>(responseBody);
+
             string balanceOperator = res.Total == 0 ? "" : (res.Type == (int)BillType.ADDITION ? " + " : " - ");
             responseBody = $"## Bill #{res.ID}\n" +
                 $"**Description**: {res.Description}\n" +
@@ -233,27 +193,17 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
             UpdateBillReq body = new UpdateBillReq
             {
                 Description = description,
-                Date = DateTime.ParseExact(dateCreated, "dd-MM-yyyy", CultureInfo.InvariantCulture),
+                Date = Program.ParseDateOrThrow(dateCreated),
                 WalletUsedId = walletID
             };
-            BillRes res = new BillRes();
+            var jsonContent = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await Program.PatchAuthorizedAsync(string.Format(_billGetApi, billID) + "/update", ctx.User.Id, jsonContent);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            BillRes res = Program.DeserializeOrThrow<BillRes>(responseBody);
 
-            try
-            {
-                var jsonContent = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
-                HttpResponseMessage response = await Program.PatchAuthorizedAsync(string.Format(_billGetApi, billID) + "/update", ctx.User.Id, jsonContent);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                res = JsonConvert.DeserializeObject<BillRes>(responseBody);
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
             responseBody = $"## Updated Bill #{res.ID}\n" +
                 $"**Description**: {res.Description}\n" +
                 $"**Date**: {res.Date}\n" +
@@ -278,19 +228,10 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            BillDetailsRes res = new BillDetailsRes();
-            try
-            {
-                HttpResponseMessage response = await Program.DeleteAuthorizedAsync(string.Format(_billGetApi, billID) + "/delete-item", ctx.User.Id);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                res = JsonConvert.DeserializeObject<BillDetailsRes>(responseBody);
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+            HttpResponseMessage response = await Program.DeleteAuthorizedAsync(string.Format(_billGetApi, billID) + "/delete-item", ctx.User.Id);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            BillDetailsRes res = Program.DeserializeOrThrow<BillDetailsRes>(responseBody);
+
             responseBody = $"## Bill #{res.ID}\n" +
                 $"**Description**: {res.Description}\n" +
                 $"**Date**: {res.Date}\n" +
@@ -319,29 +260,20 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            AddBalanceRes res = new AddBalanceRes();
-            try
+            AddBalanceReq body = new AddBalanceReq
             {
-                AddBalanceReq body = new AddBalanceReq
-                {
-                    DateCreated = string.IsNullOrWhiteSpace(dateCreated)
-                        ? DateTime.Now
-                        : DateTime.ParseExact(dateCreated, "dd-MM-yyyy", CultureInfo.InvariantCulture),
-                    Description = description,
-                    WalletUsedID = walletID,
-                    Amount = amount
-                };
-                StringContent content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
-                HttpResponseMessage response = await Program.PostAuthorizedAsync(_billApi + "/add-balance", ctx.User.Id, content);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                res = JsonConvert.DeserializeObject<AddBalanceRes>(responseBody);
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+                DateCreated = string.IsNullOrWhiteSpace(dateCreated)
+                    ? DateTime.Now
+                    : Program.ParseDateOrThrow(dateCreated),
+                Description = description,
+                WalletUsedID = walletID,
+                Amount = amount
+            };
+            StringContent content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await Program.PostAuthorizedAsync(_billApi + "/add-balance", ctx.User.Id, content);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            AddBalanceRes res = Program.DeserializeOrThrow<AddBalanceRes>(responseBody);
+
             responseBody = $"## Bill #{res.Bill.ID}\n" +
                 $"**Description**: {res.Bill.Description}\n" +
                 $"**Date**: {res.Bill.Date}\n" +

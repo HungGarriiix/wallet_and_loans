@@ -30,34 +30,20 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            IEnumerable<WalletRes> res = new List<WalletRes>();
-            string? backendMessage = null;
-
-            try
-            {
-                HttpResponseMessage response = await Program.GetAuthorizedAsync(_walletlApi, ctx.User.Id);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                WalletListRes list = JsonConvert.DeserializeObject<WalletListRes>(responseBody)
-                    ?? throw new Exception("The server returned an empty response. Please try again.");
-                backendMessage = list.Message;
-                res = list.Wallets;
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+            // errors are turned into the red embed by Program.OnSlashCommandErrored
+            HttpResponseMessage response = await Program.GetAuthorizedAsync(_walletlApi, ctx.User.Id);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            WalletListRes list = Program.DeserializeOrThrow<WalletListRes>(responseBody);
 
             // a message from the backend is always shown, whatever the list holds
-            if (!string.IsNullOrEmpty(backendMessage))
+            if (!string.IsNullOrEmpty(list.Message))
             {
-                await Program.SendErrorAsync(ctx, backendMessage);
+                await Program.SendErrorAsync(ctx, list.Message);
                 return;
             }
 
             responseBody = string.Empty;
-            foreach (WalletRes wallet in res)
+            foreach (WalletRes wallet in list.Wallets)
             {
                 responseBody += $"### Wallet #{wallet.ID}\n" +
                     $"**Name:** {wallet.Name}\n" +
@@ -85,20 +71,9 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            WalletRes res = new();
-
-            try
-            {
-                HttpResponseMessage response = await Program.GetAuthorizedAsync(string.Format(_walletGetApi, id), ctx.User.Id);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                res = JsonConvert.DeserializeObject<WalletRes>(responseBody)!;
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+            HttpResponseMessage response = await Program.GetAuthorizedAsync(string.Format(_walletGetApi, id), ctx.User.Id);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            WalletRes res = Program.DeserializeOrThrow<WalletRes>(responseBody);
 
             responseBody = $"**Name:** {res.Name}\n" +
                $"**Balance:** {res.Balance}\n";
@@ -124,22 +99,11 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
             CreateWalletReq req = new CreateWalletReq(name, (float)balance);
-            WalletRes res = new WalletRes();
-
-            try
-            {
-                var jsonContent = new StringContent(JsonConvert.SerializeObject(req), Encoding.UTF8, "application/json");
-                HttpResponseMessage response = await Program.PostAuthorizedAsync(_createWalletApi, ctx.User.Id, jsonContent);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-                res = JsonConvert.DeserializeObject<WalletRes>(responseBody)!;
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+            var jsonContent = new StringContent(JsonConvert.SerializeObject(req), Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await Program.PostAuthorizedAsync(_createWalletApi, ctx.User.Id, jsonContent);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
+            WalletRes res = Program.DeserializeOrThrow<WalletRes>(responseBody);
 
             responseBody = $"**Name:** {res.Name}\n" +
                $"**Balance:** {res.Balance}\n";
