@@ -81,22 +81,33 @@ namespace yuuka_chan
             return date;
         }
 
-        private static DiscordEmbedBuilder BuildErrorEmbed(string message)
+        private static DiscordEmbedBuilder BuildEmbed(string title, string message, DiscordColor color)
         {
             // Discord rejects the whole reply when an embed description is over 4096 characters
             if (message.Length > EMBED_DESCRIPTION_LIMIT)
                 message = message[..(EMBED_DESCRIPTION_LIMIT - 3)] + "...";
             return new DiscordEmbedBuilder
             {
-                Title = "Error",
+                Title = title,
                 Description = message,
-                Color = DiscordColor.Red,
+                Color = color,
             };
+        }
+
+        private static DiscordEmbedBuilder BuildErrorEmbed(string message)
+        {
+            return BuildEmbed("Error", message, DiscordColor.Red);
         }
 
         public static Task SendErrorAsync(InteractionContext ctx, string message)
         {
             return ctx.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(BuildErrorEmbed(message)));
+        }
+
+        // A neutral (not red) reply, e.g. the backend telling the user a list is empty
+        public static Task SendInfoAsync(InteractionContext ctx, string title, string message)
+        {
+            return ctx.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(BuildEmbed(title, message, DiscordColor.Blurple)));
         }
 
         // Every exception a slash command does not catch ends up here and becomes the red error embed

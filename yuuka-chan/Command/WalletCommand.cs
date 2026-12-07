@@ -35,10 +35,10 @@ namespace yuuka_chan.Command
             string responseBody = await Program.ReadBodyOrThrowAsync(response);
             WalletListRes list = Program.DeserializeOrThrow<WalletListRes>(responseBody);
 
-            // a message from the backend is always shown, whatever the list holds
+            // a message from the backend (e.g. no wallets yet) is shown as info, not as an error
             if (!string.IsNullOrEmpty(list.Message))
             {
-                await Program.SendErrorAsync(ctx, list.Message);
+                await Program.SendInfoAsync(ctx, "Wallet list", list.Message);
                 return;
             }
 

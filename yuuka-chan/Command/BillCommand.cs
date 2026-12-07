@@ -33,10 +33,10 @@ namespace yuuka_chan.Command
             string responseBody = await Program.ReadBodyOrThrowAsync(response);
             BillListRes res = Program.DeserializeOrThrow<BillListRes>(responseBody);
 
-            // a message from the backend is always shown, whatever the list holds
+            // a message from the backend (e.g. no bills yet) is shown as info, not as an error
             if (!string.IsNullOrEmpty(res.Message))
             {
-                await Program.SendErrorAsync(ctx, res.Message);
+                await Program.SendInfoAsync(ctx, "Your bills", res.Message);
                 return;
             }
 
