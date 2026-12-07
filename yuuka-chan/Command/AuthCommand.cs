@@ -22,27 +22,19 @@ namespace yuuka_chan.Command
         {
             await ctx.DeferAsync();
 
-            string responseBody = string.Empty;
-            try
+            // errors are turned into the red embed by Program.OnSlashCommandErrored
+            var payload = new RegisterUserReq
             {
-                var payload = new RegisterUserReq
-                {
-                    UserId = ctx.User.Id.ToString(),
-                    PlatformId = int.Parse(YuukaConstants.PLATFORM_ID),
-                    // no display_name given: server nickname, else the Discord username
-                    DisplayName = string.IsNullOrWhiteSpace(displayName)
-                        ? (ctx.Member?.DisplayName ?? ctx.User.Username)
-                        : displayName.Trim(),
-                };
-                StringContent content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
-                HttpResponseMessage response = await Program.PostAuthorizedAsync(_authApi + "/register/third", ctx.User.Id, content);
-                responseBody = await Program.ReadBodyOrThrowAsync(response);
-            }
-            catch (Exception ex)
-            {
-                await Program.SendErrorAsync(ctx, ex.Message);
-                return;
-            }
+                UserId = ctx.User.Id.ToString(),
+                PlatformId = int.Parse(YuukaConstants.PLATFORM_ID),
+                // no display_name given: server nickname, else the Discord username
+                DisplayName = string.IsNullOrWhiteSpace(displayName)
+                    ? (ctx.Member?.DisplayName ?? ctx.User.Username)
+                    : displayName.Trim(),
+            };
+            StringContent content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await Program.PostAuthorizedAsync(_authApi + "/register/third", ctx.User.Id, content);
+            string responseBody = await Program.ReadBodyOrThrowAsync(response);
 
             var embed = new DiscordEmbedBuilder
             {
