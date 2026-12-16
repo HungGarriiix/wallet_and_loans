@@ -32,6 +32,12 @@ namespace wallet_and_loans_api.BLO
 
         public Wallet CreateWallet(CreateWalletDTO data, User user)
         {
+            if (string.IsNullOrWhiteSpace(data.Name))
+                throw new ArgumentException("Wallet name can't be empty.");
+            // a wallet may not start in debt
+            if (data.Balance < 0)
+                throw new ArgumentException("Starting balance can't be negative.");
+
             Wallet wallet = new Wallet
             {
                 Name = data.Name,

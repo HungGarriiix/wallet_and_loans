@@ -55,6 +55,12 @@ namespace wallet_and_loans_api.BLO
         public void AddItemToBill(Bill bill, BillItem item, ref float expectedBalance)
         {
             EnsureBillIsExpense(bill);
+            // checked before anything is saved, so bad input never changes the bill or the wallet
+            if (item.Quantity < 1)
+                throw new ArgumentException("Quantity must be at least 1.");
+            if (item.TotalPrice <= 0)
+                throw new ArgumentException("Item value must be greater than 0.");
+
             // the bill was found by owner, so its owner is the caller
             Wallet wallet = _walletBLO.GetWallet(bill.WalletUsed.ID, bill.Owner);
             expectedBalance = wallet.Balance - item.TotalPrice;
